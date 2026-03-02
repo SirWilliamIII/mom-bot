@@ -441,6 +441,23 @@ class RenderThread(threading.Thread):
             # Mutate the real display_state, not the snapshot
             display_state.scroll_top = state.scroll_top + state.scroll_speed
 
+    def _render_photo_hint(self, canvas: "Image.Image", state, W: int, H: int):
+        """Overlay a subtle dark hint strip at the bottom in photo slideshow mode."""
+        hint = hint_for_status(state.status)
+        if not hint:
+            return
+        strip_h = 30
+        strip = Image.new("RGBA", (W, strip_h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(strip)
+        for y in range(strip_h):
+            alpha = int(180 * (y / max(strip_h - 1, 1)))
+            d.line([(0, y), (W - 1, y)], fill=(0, 0, 0, alpha))
+        msg = hint.upper()
+        bb = self.battery_font.getbbox(msg)
+        tw = bb[2] - bb[0]
+        d.text(((W - tw) // 2, 10), msg, font=self.battery_font, fill=(255, 255, 255, 220))
+        canvas.alpha_composite(strip, (0, H - strip_h))
+
     def _render_image(self, state, W, H):
         if state.image_obj is None and os.path.exists(state.image_path):
             try:
@@ -465,5 +482,7 @@ class RenderThread(threading.Thread):
                 return
 
         if state.image_obj:
-            data = ImageUtils.image_to_rgb565(state.image_obj, W, H)
+            canvas = state.image_obj.copy()
+            self._render_photo_hint(canvas, state, W, H)
+            data = ImageUtils.image_to_rgb565(canvas, W, H)
             self.board.draw_image(0, 0, W, H, data)
